@@ -127,7 +127,7 @@ a { color: var(--accent); }
   font-size: 16px;
   letter-spacing: .3px;
   color: var(--text);
-  text-decoration: none;
+  user-select: none;
 }
 
 /* 头像：给的那张红底图，圆角方形，不裁变形 */
@@ -303,6 +303,30 @@ html[data-site-theme="light"] .theme-btn .icon-moon { display: block; }
 }
 
 .page-head { padding: 64px 0 8px; }
+
+/* 非首页标题上方的「返回首页」 */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 18px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13.5px;
+  color: var(--dim);
+  text-decoration: none;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+
+.back-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.back-link svg { flex: none; }
 
 .page-title {
   margin: 0;
