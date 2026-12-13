@@ -1,8 +1,8 @@
 /* ============================================================
    safdx 的个人网站 — 交互脚本
-   1) 页脚年份   2) 移动端导航   3) 主题切换（单按钮，cookie 记录，未记录则跟随系统）
-   4) 下载平台切换   5) 帮助气泡（仅移动版）
-   6) 下载前的风险提示   7) 工具页：读 tools.json 渲染卡片
+   1) 页脚年份   2) 主题切换（单按钮，cookie 记录，未记录则跟随系统）
+   3) 下载平台切换   4) 帮助气泡（仅移动版）
+   5) 下载前的风险提示   6) 工具页：读 tools.json 渲染卡片
    ============================================================ */
 
 (function () {
@@ -12,17 +12,6 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-year]'), function (el) {
     el.textContent = new Date().getFullYear();
   });
-
-  /* ---------- 移动端导航开关 ---------- */
-  var navToggle = document.querySelector('.nav-toggle');
-  var nav = document.querySelector('.nav');
-
-  if (navToggle && nav) {
-    navToggle.addEventListener('click', function () {
-      var open = nav.classList.toggle('is-open');
-      navToggle.setAttribute('aria-expanded', String(open));
-    });
-  }
 
   /* ---------- 主题切换：单按钮，按一下在深色 / 浅色间切换，选择存在 cookie ---------- */
   var themeBtn = document.getElementById('themeToggle');

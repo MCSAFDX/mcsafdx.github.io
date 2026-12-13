@@ -130,61 +130,21 @@ a { color: var(--accent); }
   text-decoration: none;
 }
 
-.brand .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 0 12px rgba(74, 168, 255, .85);
-}
-
-.nav {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.nav a {
+/* 头像：给的那张红底图，圆角方形，不裁变形 */
+.brand-logo {
+  flex: none;
   display: block;
-  padding: 7px 15px;
+  width: 32px;
+  height: 32px;
   border-radius: 9px;
-  font-size: 14.5px;
-  color: var(--dim);
-  text-decoration: none;
-  transition: color .18s ease, background .18s ease;
-}
-
-.nav a:hover { color: var(--text); background: var(--surface-2); }
-.nav a.is-active { color: var(--text); background: var(--accent-soft); }
-
-.nav-toggle {
-  display: none;
-  width: 40px;
-  height: 34px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-2);
-  cursor: pointer;
-}
-
-.nav-toggle span {
-  display: block;
-  width: 16px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--dim);
+  object-fit: cover;
 }
 
 /* ============================ 主题切换 ============================ */
 
 .theme-switch {
   display: inline-flex;
-  margin-left: 10px;
+  margin-left: auto;
 }
 
 .theme-btn {
@@ -900,28 +860,6 @@ html[data-site-theme="light"] .theme-btn .icon-moon { display: block; }
 
   /* 窄屏下小栏改为右对齐，避免顶出屏幕 */
   .dl-hint-pop { left: auto; right: 0; }
-
-  .nav-toggle { display: flex; margin-left: auto; order: 3; }
-  .theme-switch { order: 2; margin-left: auto; }
-
-  .nav {
-    position: absolute;
-    left: 14px;
-    right: 14px;
-    top: calc(100% + 6px);
-    order: 4;
-    display: none;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    box-shadow: var(--shadow);
-  }
-
-  .nav.is-open { display: flex; }
-  .nav a { padding: 10px 14px; }
 
   .hero { padding: 52px 0 28px; }
   .page-head { padding: 44px 0 4px; }
