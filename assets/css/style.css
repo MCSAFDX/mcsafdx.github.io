@@ -215,55 +215,14 @@ html[data-site-theme="light"] .theme-btn .icon-moon { display: block; }
   gap: 12px;
 }
 
-/* 首页简介里的「点击这里可以下载」：悬停或点击在文字下方弹出小栏 */
-.dl-hint {
-  position: relative;
-  display: inline-block;
-}
-
+/* 正文里的行内链接：简介「点击这里进入」、页脚 GitHub Pages 都用它 */
 .dl-hint-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 .dl-hint-link:hover { color: var(--accent-hover); }
-
-.dl-hint-pop {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 8px);
-  left: 0;
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 190px;
-  padding: 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 11px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.dl-hint-pop.is-open { display: flex; }
-
-.dl-hint-pop a {
-  display: block;
-  padding: 8px 12px;
-  border-radius: 7px;
-  font-size: 14px;
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background .18s ease, color .18s ease;
-}
-
-.dl-hint-pop a:hover { color: var(--accent); background: var(--accent-soft); }
 
 /* ============================ 联系方式 ============================ */
 
@@ -881,9 +840,6 @@ html[data-site-theme="light"] .theme-btn .icon-moon { display: block; }
 @media (max-width: 640px) {
   .wrap { padding: 0 18px; }
   .header-inner { padding: 11px 18px; }
-
-  /* 窄屏下小栏改为右对齐，避免顶出屏幕 */
-  .dl-hint-pop { left: auto; right: 0; }
 
   .hero { padding: 52px 0 28px; }
   .page-head { padding: 44px 0 4px; }
