@@ -5,8 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>排队系统 — safdx 的个人网站</title>
 <link rel="icon" type="image/png" href="assets/img/favicon.png">
+<script>
+/* 主题要在首次绘制前定好，免得先闪一下再变色；cookie 和网站其它页面共用 */
+(function () {
+  var m = document.cookie.match(/(?:^|;\s*)theme=(dark|light)/);
+  var saved = m ? m[1] : null;
+  if (!saved) {
+    try { saved = localStorage.getItem('theme'); } catch (e) { saved = null; }
+  }
+  if (saved !== 'dark' && saved !== 'light') saved = null;
+  var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  var useLight = saved === 'light' || (saved !== 'dark' && light);
+  document.documentElement.setAttribute('data-queue-theme', useLight ? 'light' : 'dark');
+})();
+</script>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0d1117;
     --bg2: #161b22;
     --bg3: #21262d;
@@ -20,6 +35,27 @@
     --ok2: #00C852;
     --purple: #bc8cff;
   }
+  /* 浅色主题：点右上角按钮切换，选择存在 cookie，和网站其它页面共用 */
+  :root[data-queue-theme="light"] {
+    color-scheme: light;
+    --bg: #f6f8fa;
+    --bg2: #ffffff;
+    --bg3: #eaeef2;
+    --border: #d0d7de;
+    --text: #1f2328;
+    --text-dim: #59636e;
+    --accent: #1f6feb;
+    --danger: #cf222e;
+    --warn: #9a6700;
+    --ok: #1a7f37;
+    --ok2: #1a7f37;
+    --purple: #8250df;
+  }
+  :root[data-queue-theme="light"] .error-banner { background: rgba(207,34,46,0.08); color: var(--danger); }
+  :root[data-queue-theme="light"] tr:hover td { background: rgba(31,111,235,0.05); }
+  :root[data-queue-theme="light"] .dropdown { box-shadow: 0 8px 24px rgba(31,35,40,0.16); }
+  :root[data-queue-theme="light"] .toast { box-shadow: 0 4px 12px rgba(31,35,40,0.14); }
+  :root[data-queue-theme="light"] .modal-mask { background: rgba(31,35,40,0.45); }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; background: var(--bg); color: var(--text);
@@ -82,6 +118,16 @@
   .site-back:hover { color: var(--accent) !important; border-color: var(--accent); }
   .app-title { font-size: 18px; font-weight: 600; letter-spacing: 1px; }
   .user-area { display: flex; align-items: center; gap: 10px; position: relative; }
+  /* 深浅主题切换：暗色时显示太阳，浅色时显示月亮 */
+  .theme-btn {
+    display: grid; place-items: center; width: 32px; height: 30px; padding: 0;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--bg3);
+    color: var(--text-dim); cursor: pointer; transition: all 0.15s;
+  }
+  .theme-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+  .theme-btn .icon-moon { display: none; }
+  :root[data-queue-theme="light"] .theme-btn .icon-sun { display: none; }
+  :root[data-queue-theme="light"] .theme-btn .icon-moon { display: block; }
   .role-badge {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 4px 10px; border-radius: 999px; font-size: 12px;
@@ -225,6 +271,17 @@
       <div class="app-title">📋 排队系统</div>
     </div>
     <div class="user-area">
+      <button type="button" class="theme-btn" id="queueThemeToggle" title="切换到浅色" aria-label="切换到浅色" aria-pressed="true">
+        <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"
+                stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M20.4 14.4A8.7 8.7 0 0 1 9.6 3.6a8.7 8.7 0 1 0 10.8 10.8Z"
+                stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        </svg>
+      </button>
       <button id="login-btn" class="primary" onclick="openLogin()">登 录</button>
       <div id="role-badge" class="role-badge" style="display:none;" onclick="toggleDropdown()">
         <span id="role-icon">👤</span>
@@ -1275,6 +1332,33 @@ function boot() {
   setInterval(refreshQueueFromServer, 15000);
 }
 document.addEventListener("DOMContentLoaded", boot);
+</script>
+
+<script>
+/* 深浅主题切换：单按钮，写进和网站其它页面同一个 cookie */
+(function () {
+  var btn = document.getElementById('queueThemeToggle');
+  if (!btn) return;
+
+  function syncBtn() {
+    var dark = document.documentElement.getAttribute('data-queue-theme') === 'dark';
+    var label = dark ? '切换到浅色' : '切换到深色';
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-label', label);
+  }
+
+  btn.addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-queue-theme') === 'dark';
+    var next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-queue-theme', next);
+    document.cookie = 'theme=' + next + '; path=/; max-age=31536000; SameSite=Lax';
+    try { localStorage.setItem('theme', next); } catch (e) {}
+    syncBtn();
+  });
+
+  syncBtn();
+})();
 </script>
 </body>
 </html>
