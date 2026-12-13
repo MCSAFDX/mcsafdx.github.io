@@ -581,11 +581,23 @@ function serverHost() {
   return (q || DEFAULT_SERVER).trim();
 }
 
+/* 把地址里的协议拆出来，http/https 也能认（兼容误写成 http 的情况） */
+function splitScheme(host) {
+  var m = /^(wss?|https?):\/\//i.exec(host);
+  if (!m) return { scheme: "", host: host };
+  var s = m[1].toLowerCase();
+  if (s === "https") s = "wss";
+  if (s === "http") s = "ws";
+  return { scheme: s, host: host.slice(m[0].length) };
+}
+
 function wsUrl() {
-  var host = serverHost();
-  if (host.indexOf("ws://") === 0 || host.indexOf("wss://") === 0) return host;
-  var scheme = g_ws_scheme || (location.protocol === "https:" ? "wss" : "ws");
-  return scheme + "://" + host;
+  var sp = splitScheme(serverHost());
+  var scheme = g_ws_scheme || sp.scheme ||
+    (location.protocol === "https:" ? "wss" : "ws");
+  // https 页面里浏览器直接拦截 ws://（混合内容），一律升级成 wss://
+  if (location.protocol === "https:" && scheme === "ws") scheme = "wss";
+  return scheme + "://" + sp.host;
 }
 
 function wsConnect() {
@@ -596,6 +608,13 @@ function wsConnect() {
   var sock;
   try { sock = new WebSocket(url); }
   catch (e) {
+    // https 页面构造 ws:// 会直接被浏览器拒绝，换 wss:// 再试一次
+    if (!g_alt_tried && scheme === "ws") {
+      g_alt_tried = true;
+      g_ws_scheme = "wss";
+      setTimeout(function () { wsConnect(); }, 200);
+      return;
+    }
     g_ws_state = "error";
     g_ws_error = "地址无效：" + url;
     renderAuthError(g_ws_error);
@@ -635,10 +654,12 @@ function wsConnect() {
     renderLeftPanel();
     renderQueueTable();
     refreshStats();
-    // 某些隧道/反向代理会拦截明文 ws（返回 HTTP 页面），这里自动换另一种协议再试一次
-    if (!g_suppress_close_error && !g_alt_tried && serverHost().indexOf("://") < 0) {
+    // 隧道/反向代理会拦截明文 ws，或地址里写死了协议，这里自动换另一种协议再试一次
+    var alt = (scheme === "wss") ? "ws" : "wss";
+    if (location.protocol === "https:" && alt === "ws") alt = ""; // https 页面不能退回 ws://
+    if (!g_suppress_close_error && !g_alt_tried && alt) {
       g_alt_tried = true;
-      g_ws_scheme = (scheme === "wss") ? "ws" : "wss";
+      g_ws_scheme = alt;
       setTimeout(function () { wsConnect(); }, 300);
       return;
     }
@@ -647,7 +668,8 @@ function wsConnect() {
     if (g_suppress_close_error) {
       g_suppress_close_error = false;
     } else {
-      g_ws_error = "无法连接到服务器 " + url;
+      g_ws_error = "无法连接到服务器 " + url +
+        (scheme === "wss" ? "（自签证书需先导入系统受信任根证书）" : "");
       renderAuthError(g_ws_error);
     }
     setTimeout(function () { wsConnect(); }, 5000);
