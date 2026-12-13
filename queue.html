@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>排队系统 — safdx 的个人网站</title>
+<link rel="icon" type="image/png" href="assets/img/favicon.png">
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #21262d;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --danger: #f85149;
+    --warn: #d29922;
+    --ok: #3fb950;
+    --ok2: #00C852;
+    --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  button {
+    background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    transition: all 0.15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: #79b8ff; color: #fff; }
+  button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  button.danger:hover:not(:disabled) { background: #ffa198; color: #fff; }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  input, select, textarea {
+    background: var(--bg2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-size: 13px; width: 100%;
+    outline: none; transition: border 0.15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 64px; font-family: inherit; }
+  label { display: block; margin-bottom: 4px; color: var(--text-dim); font-size: 12px; }
+  .card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+  }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 200px; }
+  .v-layout { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .bottom-cols { display: flex; flex-direction: column; gap: 16px; }
+  /* 新增排队: 标题 + 所有字段横向排一行 */
+  .add-row { display: flex; flex-wrap: nowrap; gap: 10px; align-items: flex-end; }
+  .add-row .sec-t {
+    margin: 0 6px 0 0; padding: 0; border: none; white-space: nowrap;
+    align-self: center; font-size: 15px; font-weight: 600; }
+  .add-item { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; }
+  .add-item label { margin: 0; }
+  .add-check { flex: 0 0 auto; align-self: flex-end; padding-bottom: 6px; white-space: nowrap; }
+  .add-btn { flex: 0 0 auto; padding: 8px 14px; margin-left: 4px; }
+  @media (max-width: 1240px) {
+    .add-check { white-space: normal; }
+  }
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; background: var(--bg2); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 50;
+  }
+  .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  /* 回个人网站首页的入口 */
+  .site-back {
+    display: inline-flex; align-items: center; gap: 5px; flex: none;
+    padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--bg3); color: var(--text-dim) !important;
+    font-size: 12px; text-decoration: none; transition: all 0.15s;
+  }
+  .site-back:hover { color: var(--accent) !important; border-color: var(--accent); }
+  .app-title { font-size: 18px; font-weight: 600; letter-spacing: 1px; }
+  .user-area { display: flex; align-items: center; gap: 10px; position: relative; }
+  .role-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    border: 1px solid var(--border); cursor: pointer;
+  }
+  .role-admin { color: var(--ok2); border-color: var(--ok2); }
+  .role-employee { color: var(--accent); border-color: var(--accent); }
+  .dropdown {
+    position: absolute; right: 0; top: calc(100% + 6px); background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 8px; min-width: 180px;
+    padding: 4px; display: none; z-index: 100; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .dropdown.open { display: block; }
+  .dropdown-item {
+    padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .dropdown-item:hover { background: var(--bg3); }
+  .stat-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+  @media (max-width: 720px) { .stat-row { grid-template-columns: repeat(2,1fr); } }
+  .stat-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .stat-label { color: var(--text-dim); font-size: 12px; margin-bottom: 4px; }
+  .stat-value { font-size: 24px; font-weight: 600; }
+  .filter-tags { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .tag {
+    padding: 4px 12px; border-radius: 999px; font-size: 12px;
+    background: var(--bg3); border: 1px solid var(--border); cursor: pointer;
+  }
+  .tag.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  table {
+    width: 100%; border-collapse: collapse; background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  th, td {
+    padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border);
+    font-size: 13px; vertical-align: middle;
+  }
+  th { background: var(--bg3); color: var(--text-dim); font-weight: 500; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(88,166,255,0.04); }
+  .micro-badge {
+    display: inline-block; padding: 2px 8px; font-size: 11px; border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .badge-waiting    { color: var(--warn);   border-color: var(--warn); }
+  .badge-processing { color: var(--accent); border-color: var(--accent); }
+  .badge-done       { color: var(--ok);     border-color: var(--ok); }
+  .badge-public     { color: var(--ok2);    border-color: var(--ok2); }
+  .badge-hidden     { color: var(--danger); border-color: var(--danger); }
+  .row-synced { background: rgba(88, 166, 255, 0.08); }
+  .handler-cell { cursor: help; }
+  .empty-msg {
+    padding: 40px; text-align: center; color: var(--text-dim);
+    background: var(--bg2); border: 1px dashed var(--border); border-radius: 8px;
+  }
+  .toast-container {
+    position: fixed; top: 20px; right: 20px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    padding: 10px 16px; border-radius: 6px; font-size: 13px; min-width: 220px;
+    border: 1px solid var(--border); background: var(--bg2); color: var(--text);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    animation: slideIn 0.2s ease;
+  }
+  .toast.success { border-color: var(--ok);     color: var(--ok); }
+  .toast.error   { border-color: var(--danger); color: var(--danger); }
+  .toast.info    { border-color: var(--accent); color: var(--accent); }
+  @keyframes slideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to   { transform: translateX(0); opacity: 1; }
+  }
+  /* error banner */
+  .error-banner {
+    background: rgba(248,81,73,0.12); color: #ffa198;
+    border: 1px solid var(--danger); border-radius: 6px;
+    padding: 10px 14px; margin-bottom: 14px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  /* 登录弹窗表单 */
+  .form-group { margin-bottom: 14px; }
+  /* modal */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center; z-index: 500;
+  }
+  .modal-mask.open { display: flex; }
+  .modal {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 10px; width: 90%; max-width: 460px; max-height: 90vh; overflow: auto;
+  }
+  .modal-header {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 15px; font-weight: 600;
+  }
+  .modal-body { padding: 18px; }
+  .modal-footer {
+    padding: 12px 18px; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .close-x {
+    cursor: pointer; color: var(--text-dim); font-size: 18px;
+    background: none; border: none; padding: 0 6px;
+  }
+  .close-x:hover { color: var(--danger); }
+  .section-title {
+    font-size: 15px; margin-bottom: 12px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border); color: var(--text);
+  }
+  .section-title.clickable {
+    display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; user-select: none;
+  }
+  .section-title.clickable:hover { color: var(--accent); }
+  .caret { color: var(--text-dim); font-size: 12px; }
+  #accounts-wrap.collapsed { display: none; }
+  /* 员工名单里高亮当前登录账号 */
+  tr.row-me td { background: rgba(88,166,255,0.10); }
+  tr.row-me td:first-child { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+  tr.row-me:hover td { background: rgba(88,166,255,0.16); }
+  .checkbox-wrap {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .checkbox-wrap input { width: auto; }
+  .status-btns { display: inline-flex; gap: 4px; }
+  .status-btn { padding: 2px 6px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div id="toast-container" class="toast-container"></div>
+
+<!-- ============ MAIN VIEW ============ -->
+<div id="main-view">
+  <div class="top-bar">
+    <div class="top-left">
+      <a class="site-back" href="index.html">← 返回首页</a>
+      <div class="app-title">📋 排队系统</div>
+    </div>
+    <div class="user-area">
+      <button id="login-btn" class="primary" onclick="openLogin()">登 录</button>
+      <div id="role-badge" class="role-badge" style="display:none;" onclick="toggleDropdown()">
+        <span id="role-icon">👤</span>
+        <span id="role-username">-</span>
+        <span id="role-text" style="margin-left:4px;">(-)</span>
+      </div>
+      <div id="dropdown-menu" class="dropdown">
+        <div class="dropdown-item" onclick="openChangePwd()">修改密码</div>
+        <div id="mi-remark" class="dropdown-item" onclick="openMyRemark()">设置我的备注</div>
+        <div class="dropdown-item" onclick="doLogout()" style="color: var(--danger);">退出登录</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="conn-error" style="padding: 8px 16px 0;"></div>
+
+  <div class="stat-row" style="padding: 16px 16px 0 16px;">
+    <div class="stat-card"><div class="stat-label">排队总数</div><div class="stat-value" id="stat-total">0</div></div>
+    <div class="stat-card"><div class="stat-label">等待中</div><div class="stat-value" id="stat-waiting" style="color:var(--warn)">0</div></div>
+    <div class="stat-card"><div class="stat-label">办理中</div><div class="stat-value" id="stat-processing" style="color:var(--accent)">0</div></div>
+    <div class="stat-card"><div class="stat-label">已完成</div><div class="stat-value" id="stat-done" style="color:var(--ok)">0</div></div>
+  </div>
+
+  <div class="v-layout">
+    <!-- 新增排队: 仅登录后显示 -->
+    <div id="add-queue-card" class="card" style="display:none;">
+      <div class="add-row">
+        <div class="sec-t">📝 新增排队</div>
+        <div class="add-item">
+          <label>名称 *</label>
+          <input type="text" id="f-name" placeholder="姓名 / 项目" />
+        </div>
+        <div class="add-item">
+          <label>办理需求 *</label>
+          <input type="text" id="f-req" placeholder="办理业务或需求" />
+        </div>
+        <div class="add-item">
+          <label>备注</label>
+          <input type="text" id="f-remarks" placeholder="补充信息(可选)" />
+        </div>
+        <div class="add-item">
+          <label>办理者</label>
+          <input type="text" id="f-origin" readonly />
+        </div>
+        <label class="checkbox-wrap add-check">
+          <input type="checkbox" id="f-hidden" />
+          <span>隐藏</span>
+        </label>
+        <button class="primary add-btn" onclick="submitAddQueue()">新增排队</button>
+      </div>
+    </div>
+
+    <!-- BOTTOM: 员工名单在上, 排队列表在下, 各占一整行 -->
+    <div class="bottom-cols">
+      <div id="admin-section" class="card">
+        <div class="section-title clickable" onclick="toggleAccounts()">
+          <span>🛡️ 员工名单</span>
+          <span id="acc-caret" class="caret">收起 ▾</span>
+        </div>
+        <div id="accounts-wrap">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="color:var(--text-dim);font-size:12px;">全部账号(公开信息)</span>
+            <button class="small" onclick="loadAccounts()">刷 新</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table id="accounts-table">
+              <thead>
+                <tr>
+                  <th>用户名</th>
+                  <th>权限</th>
+                  <th>备注</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="queue-col">
+        <div class="filter-tags">
+          <div class="tag active" data-filter="all">全部</div>
+          <div class="tag" data-filter="waiting">等待中</div>
+          <div class="tag" data-filter="processing">办理中</div>
+          <div class="tag" data-filter="done">已完成</div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table id="queue-table">
+            <thead>
+              <tr>
+                <th style="width:60px;">序号</th>
+                <th>名称</th>
+                <th>办理需求</th>
+                <th>备注</th>
+                <th>办理者</th>
+                <th style="width:80px;">可见性</th>
+                <th style="width:90px;">状态</th>
+                <th style="width:160px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="queue-body"></tbody>
+          </table>
+        </div>
+        <div id="queue-empty" class="empty-msg" style="display:none;margin-top:12px;">暂无排队数据</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============== MODALS ============== -->
+<div class="modal-mask" id="modal-login">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <span>登录</span>
+      <button class="close-x" onclick="closeModal('modal-login')">✕</button>
+    </div>
+    <form id="login-form">
+      <div class="modal-body">
+        <div class="form-group">
+          <label>账号</label>
+          <input type="text" id="login-username" autocomplete="username" placeholder="请输入账号" />
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="login-password" autocomplete="current-password" placeholder="请输入密码" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" onclick="closeModal('modal-login')">取消</button>
+        <button type="submit" class="primary">登 录</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-mask" id="modal-edit-queue">
+  <div class="modal">
+    <div class="modal-header">
+      <span>编辑排队</span>
+      <button class="close-x" onclick="closeModal('modal-edit-queue')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>名称</label>
+        <input type="text" id="eq-name" />
+      </div>
+      <div class="form-group">
+        <label>办理需求</label>
+        <input type="text" id="eq-req" />
+      </div>
+      <div class="form-group">
+        <label>备注</label>
+        <textarea id="eq-remarks"></textarea>
+      </div>
+      <div class="form-group">
+        <label>状态</label>
+        <div class="status-btns" style="gap:6px;">
+          <button type="button" class="status-btn" data-st="waiting">等待中</button>
+          <button type="button" class="status-btn" data-st="processing">办理中</button>
+          <button type="button" class="status-btn" data-st="done">已完成</button>
+        </div>
+        <input type="hidden" id="eq-status" />
+      </div>
+      <div class="form-group" id="eq-hidden-wrap">
+        <label class="checkbox-wrap">
+          <input type="checkbox" id="eq-hidden" />
+          <span>隐藏此排队(仅我和管理员可见)</span>
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('modal-edit-queue')">取消</button>
+      <button class="primary" onclick="submitEditQueue()">保存修改</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="modal-change-pwd">
+  <div class="modal">
+    <div class="modal-header">
+      <span>修改密码</span>
+      <button class="close-x" onclick="closeModal('modal-change-pwd')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>旧密码</label>
+        <input type="password" id="cp-old" />
+      </div>
+      <div class="form-group">
+        <label>新密码</label>
+        <input type="password" id="cp-new" />
+      </div>
+      <div class="form-group">
+        <label>确认新密码</label>
+        <input type="password" id="cp-new2" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('modal-change-pwd')">取消</button>
+      <button class="primary" onclick="submitChangePwd()">确认修改</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="modal-my-remark">
+  <div class="modal">
+    <div class="modal-header">
+      <span>设置我的备注</span>
+      <button class="close-x" onclick="closeModal('modal-my-remark')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>备注内容(其他员工查看"办理者"时可以看到)</label>
+        <textarea id="my-remark-text" placeholder="比如: 负责VIP窗口, 3号工位..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('modal-my-remark')">取消</button>
+      <button class="primary" onclick="submitMyRemark()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="modal-reset-pwd">
+  <div class="modal">
+    <div class="modal-header">
+      <span>重置密码</span>
+      <button class="close-x" onclick="closeModal('modal-reset-pwd')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>目标账号</label>
+        <input type="text" id="rp-user" readonly />
+      </div>
+      <div class="form-group">
+        <label>新密码</label>
+        <input type="password" id="rp-new" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('modal-reset-pwd')">取消</button>
+      <button class="primary danger" onclick="submitResetPwd()">确认重置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= GLOBALS ================= */
+var g_queue = [];
+var g_account = null;
+var g_accounts = [];
+var g_filter = "all";
+var g_last_fingerprint = "";
+var g_editingId = null;
+var g_resetUserId = null;
+var g_conn_error_shown = false;
+var g_suppress_close_error = false;
+
+/* ================= UTIL ================= */
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  if (s == null) return "";
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function toast(msg, type) {
+  type = type || "info";
+  var t = document.createElement("div");
+  t.className = "toast " + type;
+  t.textContent = msg;
+  $("toast-container").appendChild(t);
+  setTimeout(function(){ t.remove(); }, 3000);
+}
+function closeModal(id) { $(id).classList.remove("open"); }
+function openModal(id) { $(id).classList.add("open"); }
+
+/* ================= WebSocket 传输层 =================
+   纯静态页面直接连接排队服务端（与 TCP 客户端共用端口）。
+   地址优先级：URL 参数 ?server= > localStorage > 默认值。
+   页面以 https 托管时必须用 wss://（服务端需支持 TLS）。
+*/
+var DEFAULT_SERVER = "frp-use.com:58109";
+var g_ws = null;
+var g_ws_state = "idle";
+var g_ws_error = "";
+var g_token = "";
+var g_rpc_seq = 0;
+var g_rpc_wait = {};
+var g_ws_scheme = "";      // 上次连通的协议（ws / wss）
+var g_alt_tried = false;   // 本轮是否已换协议重试过
+
+function serverHost() {
+  var q = "";
+  try { q = new URLSearchParams(location.search).get("server") || ""; } catch (e) {}
+  return (q || DEFAULT_SERVER).trim();
+}
+
+function wsUrl() {
+  var host = serverHost();
+  if (host.indexOf("ws://") === 0 || host.indexOf("wss://") === 0) return host;
+  var scheme = g_ws_scheme || (location.protocol === "https:" ? "wss" : "ws");
+  return scheme + "://" + host;
+}
+
+function wsConnect() {
+  if (g_ws && (g_ws.readyState === 0 || g_ws.readyState === 1)) return;
+  var url = wsUrl();
+  var scheme = url.indexOf("wss://") === 0 ? "wss" : "ws";
+  g_ws_state = "connecting";
+  var sock;
+  try { sock = new WebSocket(url); }
+  catch (e) {
+    g_ws_state = "error";
+    g_ws_error = "地址无效：" + url;
+    renderAuthError(g_ws_error);
+    return;
+  }
+  g_ws = sock;
+  sock.onopen = function () {
+    g_ws_state = "open";
+    g_ws_error = "";
+    g_ws_scheme = scheme;
+    g_alt_tried = false;
+    renderAuthError("");
+    refreshQueueFromServer();
+    loadAccounts();
+  };
+  sock.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.req_id && g_rpc_wait[msg.req_id]) {
+      var w = g_rpc_wait[msg.req_id];
+      delete g_rpc_wait[msg.req_id];
+      if (msg.type === "error") w.reject(new Error(zhError(msg.message)));
+      else w.resolve(msg);
+      return;
+    }
+    handlePush(msg);
+  };
+  sock.onclose = function () {
+    if (g_ws !== sock) return;
+    g_ws = null;
+    g_ws_state = "closed";
+    var hadLogin = !!g_account;
+    g_account = null;
+    g_token = "";
+    if (hadLogin) { g_queue = []; g_last_fingerprint = ""; }
+    renderTopBar();
+    renderLeftPanel();
+    renderQueueTable();
+    refreshStats();
+    // 某些隧道/反向代理会拦截明文 ws（返回 HTTP 页面），这里自动换另一种协议再试一次
+    if (!g_suppress_close_error && !g_alt_tried && serverHost().indexOf("://") < 0) {
+      g_alt_tried = true;
+      g_ws_scheme = (scheme === "wss") ? "ws" : "wss";
+      setTimeout(function () { wsConnect(); }, 300);
+      return;
+    }
+    g_alt_tried = false;
+    g_ws_scheme = "";
+    if (g_suppress_close_error) {
+      g_suppress_close_error = false;
+    } else {
+      g_ws_error = "无法连接到服务器 " + url;
+      renderAuthError(g_ws_error);
+    }
+    setTimeout(function () { wsConnect(); }, 5000);
+  };
+  sock.onerror = function () { /* onclose 统一处理 */ };
+}
+
+/* 服务端英文错误 -> 中文提示 */
+function zhError(msg) {
+  var map = {
+    "Username or password error": "账号或密码错误",
+    "Username already exists": "该账号已存在",
+    "Username cannot be empty": "账号不能为空",
+    "Password cannot be empty": "密码不能为空",
+    "Username too long (max 30)": "账号过长（最多 30 字符）",
+    "Password too long (max 64)": "密码过长（最多 64 字符）",
+    "Not logged in": "登录状态已失效，请重新登录",
+    "Forbidden": "没有操作权限",
+    "Account not found": "账号不存在",
+    "Item not found": "排队条目不存在",
+    "Invalid role": "角色无效",
+    "Name and requirement are required": "名称和办理需求不能为空",
+    "Old password incorrect": "原密码不正确",
+    "Unknown message type": "服务端不支持该操作"
+  };
+  return map[msg] || msg || "请求失败";
+}
+
+/* 统一的请求-响应封装：req_id 匹配响应，其余消息走推送 */
+function rpc(msg, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    if (!g_ws || g_ws.readyState !== 1) {
+      reject(new Error("未连接到服务器"));
+      return;
+    }
+    var id = "r" + (++g_rpc_seq);
+    msg.req_id = id;
+    if (g_token && !msg.session_token) msg.session_token = g_token;
+    g_rpc_wait[id] = { resolve: resolve, reject: reject };
+    try {
+      g_ws.send(JSON.stringify(msg));
+    } catch (e) {
+      delete g_rpc_wait[id];
+      reject(new Error("发送失败"));
+      return;
+    }
+    setTimeout(function () {
+      if (g_rpc_wait[id]) {
+        delete g_rpc_wait[id];
+        reject(new Error("请求超时"));
+      }
+    }, timeoutMs || 10000);
+  });
+}
+
+/* 服务端主动推送 */
+function handlePush(msg) {
+  var t = msg.type;
+  if (t === "queue_added" || t === "queue_edited") {
+    if (!msg.item) return;
+    var arr = g_queue || [];
+    var found = false;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].id === msg.item.id) { arr[i] = msg.item; found = true; break; }
+    }
+    if (!found) arr.push(msg.item);
+    g_queue = arr;
+    renderQueueTable();
+    refreshStats();
+    return;
+  }
+  if (t === "queue_deleted") {
+    var out = [];
+    var src = g_queue || [];
+    for (var j = 0; j < src.length; j++) if (src[j].id !== msg.id) out.push(src[j]);
+    g_queue = out;
+    renderQueueTable();
+    refreshStats();
+    return;
+  }
+  if (t === "role_changed") {
+    if (!g_account) return;
+    g_account.role = msg.role;
+    g_queue = msg.queue || [];
+    renderTopBar();
+    renderLeftPanel();
+    renderQueueTable();
+    refreshStats();
+    toast("权限已更新为：" + roleLabel(msg.role), "info");
+    return;
+  }
+  if (t === "server_shutdown") {
+    g_suppress_close_error = true;
+    showAnonymous();
+    g_ws_error = "服务器已关闭连接";
+    renderAuthError(g_ws_error);
+    return;
+  }
+  if (t === "kicked") {
+    g_suppress_close_error = true;
+    showAnonymous();
+    toast("你已被管理员强制下线", "info");
+    return;
+  }
+}
+
+/* 兼容原有 REST 调用风格的适配层 */
+function http(method, url, body) {
+  body = body || {};
+  if (url === "/api/status") {
+    return Promise.resolve({
+      ok: true,
+      logged_in: !!g_account,
+      account: g_account,
+      error: g_ws_error || ""
+    });
+  }
+  if (url === "/api/reconnect") {
+    g_ws_error = "";
+    renderAuthError("");
+    try { if (g_ws) { g_ws.onclose = null; g_ws.close(); } } catch (e) {}
+    g_ws = null;
+    wsConnect();
+    return Promise.resolve({ ok: true });
+  }
+  if (url === "/api/login") {
+    return rpc({ type: "login", username: body.username, password: body.password })
+      .then(function (r) {
+        g_token = r.session_token || "";
+        return { account: r.account, queue: { items: r.queue || [] }, session_token: g_token };
+      });
+  }
+  if (url === "/api/logout") {
+    return rpc({ type: "logout" }).then(function () {
+      g_token = "";
+      g_account = null;
+      return { ok: true };
+    });
+  }
+  if (url === "/api/queue") {
+    return rpc({ type: "get_snapshot" }).then(function (r) {
+      return { items: r.queue || [] };
+    });
+  }
+  if (url === "/api/queue/add") {
+    return rpc({
+      type: "add_queue",
+      name: body.name,
+      requirement: body.requirement,
+      remarks: body.remarks || "",
+      hidden: !!body.hidden
+    }).then(function (r) { return { ok: true, item: r.item }; });
+  }
+  if (url === "/api/queue/edit") {
+    return rpc({ type: "edit_queue", id: body.id, patch: body.patch || {} })
+      .then(function (r) { return { ok: true, item: r.item }; });
+  }
+  if (url === "/api/queue/delete") {
+    return rpc({ type: "delete_queue", id: body.id }).then(function () { return { ok: true }; });
+  }
+  if (url === "/api/account/change_password") {
+    return rpc({
+      type: "change_password",
+      old_password: body.old_password,
+      new_password: body.new_password
+    }).then(function () { return { ok: true }; });
+  }
+  if (url === "/api/account/update_my_remark") {
+    return rpc({ type: "update_my_remark", remark: body.remark }).then(function (r) {
+      if (r.account) g_account = r.account;
+      return { ok: true };
+    });
+  }
+  if (url === "/api/admin/accounts") {
+    return rpc({ type: "get_accounts" }).then(function (r) {
+      return { accounts: r.accounts || [], online: r.online || {} };
+    });
+  }
+  if (url === "/api/admin/account") {
+    var m = { type: "admin_update_account", id: body.id };
+    if (body.role !== undefined) m.role = body.role;
+    if (body.remark !== undefined) m.remark = body.remark;
+    return rpc(m).then(function (r) { return { ok: true, account: r.account }; });
+  }
+  if (url === "/api/admin/reset_password") {
+    return rpc({
+      type: "admin_reset_password",
+      id: body.id,
+      new_password: body.new_password
+    }).then(function () { return { ok: true }; });
+  }
+  if (url === "/api/admin/delete_account") {
+    return rpc({ type: "admin_delete_account", id: body.id })
+      .then(function () { return { ok: true }; });
+  }
+  return Promise.reject(new Error("未知接口：" + url));
+}
+
+function statusBadge(st) {
+  var label = "等待中", cls = "badge-waiting";
+  if (st === "processing") { label = "办理中"; cls = "badge-processing"; }
+  else if (st === "done") { label = "已完成"; cls = "badge-done"; }
+  return '<span class="micro-badge ' + cls + '">' + label + '</span>';
+}
+function visibilityBadge(h) {
+  if (h) return '<span class="micro-badge badge-hidden">隐藏</span>';
+  return '<span class="micro-badge badge-public">公开</span>';
+}
+function roleLabel(r) {
+  if (r === "admin") return "管理员";
+  if (r === "employee") return "员工";
+  return r || "-";
+}
+
+/* ================= AUTH VIEW ================= */
+function renderAuthError(err) {
+  var box = $("conn-error");
+  if (!err || !err.length) { box.innerHTML = ""; return; }
+  var hint = (location.protocol === "https:")
+    ? "（https 页面要求 wss://，需服务端支持 TLS；否则请用 http 托管本页）" : "";
+  box.innerHTML = '<div class="error-banner">' +
+    '<span>⚠️ ' + esc(err) + esc(hint) + '</span>' +
+    '<button class="small" onclick="tryReconnect()">重新尝试</button>' +
+    '</div>';
+}
+function tryReconnect() {
+  http("POST", "/api/reconnect", {}).then(function(){
+    toast("正在重新连接...", "info");
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+
+function openLogin() {
+  var remembered = localStorage.getItem("queue_username") || "";
+  if (remembered) $("login-username").value = remembered;
+  $("login-password").value = "";
+  openModal("modal-login");
+  setTimeout(function(){ try { $("login-username").focus(); } catch (e) {} }, 50);
+}
+
+function doLogin(e) {
+  if (e) e.preventDefault();
+  var u = $("login-username").value.trim();
+  var p = $("login-password").value;
+  if (!u || !p) { toast("请输入账号和密码", "error"); return; }
+  http("POST", "/api/login", {username:u, password:p}).then(function(r){
+    localStorage.setItem("queue_username", u);
+    g_account = r.account || null;
+    g_queue = (r.queue && r.queue.items) ? r.queue.items : (r.queue || []);
+    g_last_fingerprint = "";
+    closeModal("modal-login");
+    $("login-password").value = "";
+    toast("已登录：" + (g_account ? g_account.username : u), "success");
+    renderTopBar();
+    renderLeftPanel();
+    renderQueueTable();
+    refreshStats();
+    // 登录后重新拉取(含隐藏条目)与员工名单
+    refreshQueueFromServer();
+    loadAccounts();
+  }).catch(function(err){ toast(err.message, "error"); });
+}
+
+/* ================= MAIN VIEW ================= */
+/* 未登录 = 访客：只读，仅能看到公开条目 */
+function showAnonymous() {
+  var hadLogin = !!g_account;
+  g_account = null;
+  g_token = "";
+  g_last_fingerprint = "";
+  if (hadLogin) g_queue = [];
+  renderTopBar();
+  renderLeftPanel();
+  renderQueueTable();
+  refreshStats();
+  renderAccounts();
+  refreshQueueFromServer();
+}
+
+function renderTopBar() {
+  var loginBtn = $("login-btn");
+  var badge = $("role-badge");
+  if (!g_account) {
+    loginBtn.style.display = "";
+    badge.style.display = "none";
+    $("role-badge").classList.remove("role-admin", "role-employee");
+    $("dropdown-menu").classList.remove("open");
+    $("mi-remark").style.display = "none";
+    return;
+  }
+  loginBtn.style.display = "none";
+  badge.style.display = "";
+  $("mi-remark").style.display = "";
+  $("role-username").textContent = g_account.username || "-";
+  var r = g_account.role || "employee";
+  badge.classList.remove("role-admin","role-employee");
+  var icon = "👷", txt = "员工";
+  if (r === "admin") { badge.classList.add("role-admin"); icon = "🛡️"; txt = "管理员"; }
+  else { badge.classList.add("role-employee"); }
+  $("role-icon").textContent = icon;
+  $("role-text").textContent = "(" + txt + ")";
+}
+function toggleDropdown() { $("dropdown-menu").classList.toggle("open"); }
+document.addEventListener("click", function(e){
+  if (!e.target.closest("#role-badge") && !e.target.closest("#dropdown-menu")) {
+    $("dropdown-menu").classList.remove("open");
+  }
+});
+
+/* ----- Left panel ----- */
+function renderLeftPanel() {
+  var logged = !!g_account;
+  // 未登录只读，不显示新增入口
+  $("add-queue-card").style.display = logged ? "" : "none";
+  $("f-origin").value = logged ? (g_account.username || "") : "";
+  // 员工名单: 所有访问者可见(公开信息)
+  $("admin-section").style.display = "";
+}
+
+/* 员工名单折叠 */
+function toggleAccounts() {
+  var wrap = $("accounts-wrap");
+  var collapsed = wrap.classList.toggle("collapsed");
+  $("acc-caret").textContent = collapsed ? "展开 ▸" : "收起 ▾";
+}
+
+/* ----- Queue ----- */
+function submitAddQueue() {
+  var name = $("f-name").value.trim();
+  var req = $("f-req").value.trim();
+  if (!name || !req) { toast("请填写名称和办理需求", "error"); return; }
+  var body = {
+    name: name,
+    requirement: req,
+    remarks: $("f-remarks").value.trim(),
+    hidden: $("f-hidden").checked
+  };
+  http("POST", "/api/queue/add", body).then(function(r){
+    toast("已新增", "success");
+    $("f-name").value = ""; $("f-req").value = "";
+    $("f-remarks").value = ""; $("f-hidden").checked = false;
+    refreshQueueFromServer();
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+
+function calcFingerprint(items) {
+  return items.map(function(it){
+    return [it.id || "", it.hidden ? "1" : "0", it.status || "", it.name || "", it.requirement || "", it.remarks || ""].join(":");
+  }).join("|");
+}
+
+function renderQueueTable() {
+  var items = g_queue || [];
+  if (g_filter !== "all") {
+    items = items.filter(function(it){ return (it.status || "waiting") === g_filter; });
+  }
+  var fp = calcFingerprint(items);
+  if (fp === g_last_fingerprint) return;
+  g_last_fingerprint = fp;
+
+  var tb = $("queue-body");
+  if (!items.length) {
+    tb.innerHTML = "";
+    $("queue-empty").style.display = "";
+    return;
+  }
+  $("queue-empty").style.display = "none";
+
+  var me = g_account ? g_account.username : "";
+  var role = g_account ? (g_account.role || "employee") : "";
+  var isAdmin = role === "admin";
+  var isEmp   = role === "employee";
+
+  var parts = [];
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    var origin = it.origin || (it.handler || "");
+    var canEdit = false, canDelete = false;
+    if (isAdmin) { canEdit = true; canDelete = true; }
+    else if (isEmp && origin === me) { canEdit = true; canDelete = true; }
+
+    var actions = "";
+    actions += '<button class="small ' + (canEdit ? '' : '') + '" ' +
+      (canEdit ? ('onclick="openEditQueue(\'' + esc(it.id||'') + '\')"') : 'disabled') +
+      '>编辑</button> ';
+    actions += '<button class="small ' + (canDelete ? 'danger' : '') + '" ' +
+      (canDelete ? ('onclick="deleteQueue(\'' + esc(it.id||'') + '\')"') : 'disabled') +
+      '>删除</button>';
+
+    var handlerTip = esc("备注: " + (it.handler_remark || ""));
+    var cls = (it.is_local === false) ? "row-synced" : "";
+    parts.push(
+      '<tr data-id="' + esc(it.id||'') + '" class="' + cls + '">' +
+        '<td>' + (i+1) + '</td>' +
+        '<td>' + esc(it.name||"") + '</td>' +
+        '<td>' + esc(it.requirement||"") + '</td>' +
+        '<td>' + esc(it.remarks||"") + '</td>' +
+        '<td class="handler-cell" title="' + handlerTip + '">' + esc(origin) + '</td>' +
+        '<td>' + visibilityBadge(!!it.hidden) + '</td>' +
+        '<td>' + statusBadge(it.status || "waiting") + '</td>' +
+        '<td>' + actions + '</td>' +
+      '</tr>'
+    );
+  }
+  tb.innerHTML = parts.join("");
+}
+function refreshStats() {
+  var q = g_queue || [];
+  $("stat-total").textContent = q.length;
+  var w = 0, p = 0, d = 0;
+  q.forEach(function(it){
+    var s = it.status || "waiting";
+    if (s === "waiting") w++;
+    else if (s === "processing") p++;
+    else if (s === "done") d++;
+  });
+  $("stat-waiting").textContent = w;
+  $("stat-processing").textContent = p;
+  $("stat-done").textContent = d;
+}
+
+/* Filter */
+document.querySelectorAll(".tag[data-filter]").forEach(function(t){
+  t.addEventListener("click", function(){
+    document.querySelectorAll(".tag[data-filter]").forEach(function(x){x.classList.remove("active");});
+    t.classList.add("active");
+    g_filter = t.getAttribute("data-filter");
+    g_last_fingerprint = "";
+    renderQueueTable();
+  });
+});
+
+/* Edit Queue */
+function openEditQueue(id) {
+  var it = null;
+  for (var i = 0; i < g_queue.length; i++) {
+    if (g_queue[i].id === id) { it = g_queue[i]; break; }
+  }
+  if (!it) return;
+  g_editingId = id;
+  $("eq-name").value = it.name || "";
+  $("eq-req").value = it.requirement || "";
+  $("eq-remarks").value = it.remarks || "";
+  var st = it.status || "waiting";
+  $("eq-status").value = st;
+  document.querySelectorAll("#modal-edit-queue .status-btn").forEach(function(b){
+    b.classList.remove("primary");
+    if (b.getAttribute("data-st") === st) b.classList.add("primary");
+  });
+  // 隐藏权限: admin 或 条目本人
+  var me = g_account ? g_account.username : "";
+  var role = g_account ? (g_account.role || "employee") : "";
+  var canToggleHidden = (role === "admin") || it.origin === me;
+  $("eq-hidden-wrap").style.display = canToggleHidden ? "" : "none";
+  $("eq-hidden").checked = !!it.hidden;
+  openModal("modal-edit-queue");
+}
+document.querySelectorAll("#modal-edit-queue .status-btn").forEach(function(b){
+  b.addEventListener("click", function(){
+    document.querySelectorAll("#modal-edit-queue .status-btn").forEach(function(x){x.classList.remove("primary");});
+    b.classList.add("primary");
+    $("eq-status").value = b.getAttribute("data-st");
+  });
+});
+function submitEditQueue() {
+  if (!g_editingId) return;
+  var patch = {};
+  patch.name = $("eq-name").value.trim();
+  patch.requirement = $("eq-req").value.trim();
+  patch.remarks = $("eq-remarks").value.trim();
+  patch.status = $("eq-status").value || "waiting";
+  if ($("eq-hidden-wrap").style.display !== "none") patch.hidden = $("eq-hidden").checked;
+  // 乐观更新: 立即在本地应用修改, 界面马上生效, 不等服务器往返
+  for (var i = 0; i < g_queue.length; i++) {
+    if (g_queue[i].id === g_editingId) {
+      for (var k in patch) g_queue[i][k] = patch[k];
+      break;
+    }
+  }
+  closeModal("modal-edit-queue");
+  renderQueueTable();
+  refreshStats();
+  http("POST", "/api/queue/edit", {id:g_editingId, patch:patch}).then(function(r){
+    toast("已更新", "success");
+  }).catch(function(e){
+    toast(e.message, "error");
+    refreshQueueFromServer(); // 服务器拒绝 -> 恢复权威数据
+  });
+}
+function deleteQueue(id) {
+  if (!confirm("确定要删除此排队吗?")) return;
+  // 乐观更新: 立即从本地移除, 界面马上生效, 不等服务器往返
+  var newQ = [];
+  for (var i = 0; i < g_queue.length; i++) {
+    if (g_queue[i].id === id) continue;
+    newQ.push(g_queue[i]);
+  }
+  g_queue = newQ;
+  renderQueueTable();
+  refreshStats();
+  http("POST", "/api/queue/delete", {id:id}).then(function(r){
+    toast("已删除", "success");
+  }).catch(function(e){
+    toast(e.message, "error");
+    refreshQueueFromServer(); // 服务器拒绝 -> 恢复权威数据
+  });
+}
+
+/* ----- User menu ----- */
+function openChangePwd() {
+  $("cp-old").value = ""; $("cp-new").value = ""; $("cp-new2").value = "";
+  openModal("modal-change-pwd");
+}
+function submitChangePwd() {
+  var o = $("cp-old").value, n = $("cp-new").value, n2 = $("cp-new2").value;
+  if (!o || !n) { toast("请填写完整", "error"); return; }
+  if (n.length < 4) { toast("新密码至少4位", "error"); return; }
+  if (n !== n2) { toast("两次密码不一致", "error"); return; }
+  http("POST", "/api/account/change_password", {old_password:o, new_password:n}).then(function(r){
+    toast("密码已修改", "success");
+    closeModal("modal-change-pwd");
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+function openMyRemark() {
+  $("my-remark-text").value = (g_account && g_account.remark) ? g_account.remark : "";
+  openModal("modal-my-remark");
+}
+function submitMyRemark() {
+  var txt = $("my-remark-text").value;
+  http("POST", "/api/account/update_my_remark", {remark:txt}).then(function(r){
+    toast("已保存", "success");
+    if (g_account) g_account.remark = txt;
+    renderLeftPanel();
+    renderTopBar();
+    closeModal("modal-my-remark");
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+function doLogout() {
+  if (!confirm("确定退出登录?")) return;
+  http("POST", "/api/logout", {}).then(function(){
+    showAnonymous();
+    toast("已退出", "info");
+  }).catch(function(){
+    showAnonymous();
+  });
+}
+
+/* ----- Admin: Accounts ----- */
+function loadAccounts() {
+  http("GET", "/api/admin/accounts").then(function(r){
+    g_accounts = (r && r.accounts) ? r.accounts : [];
+    renderAccounts();
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+function renderAccounts() {
+  var body = $("accounts-body");
+  if (!g_accounts.length) { body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-dim);">无数据</td></tr>'; return; }
+  var meId = g_account ? g_account.id : "";
+  var isAdmin = g_account ? g_account.role === "admin" : false;
+  var roleText = {employee:'员工', admin:'管理员'};
+  // 排序: 登录账号固定第一条, 其余按权限(管理员优先)再按用户名
+  var roleRank = {admin: 0, employee: 1};
+  var list = g_accounts.slice();
+  list.sort(function(a, b){
+    var am = (meId && a.id === meId) ? 0 : 1;
+    var bm = (meId && b.id === meId) ? 0 : 1;
+    if (am !== bm) return am - bm;
+    var ar = roleRank.hasOwnProperty(a.role) ? roleRank[a.role] : 9;
+    var br = roleRank.hasOwnProperty(b.role) ? roleRank[b.role] : 9;
+    if (ar !== br) return ar - br;
+    return String(a.username || "").localeCompare(String(b.username || ""), "zh-Hans-CN");
+  });
+  var parts = [];
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i];
+    var isSelf = meId !== "" && a.id === meId;
+    var roleCell, remarkCell, opCell;
+    if (isAdmin) {
+      // 管理员: 内联编辑权限/备注, 可操作
+      roleCell = '<select class="small" data-id="' + esc(a.id||'') + '" onchange="adminChangeRole(this)">' +
+        '<option value="employee" ' + (a.role==='employee'?'selected':'') + '>员工</option>' +
+        '<option value="admin" '    + (a.role==='admin'?'selected':'')    + '>管理员</option>' +
+        '</select>';
+      remarkCell = '<input type="text" class="small" data-id="' + esc(a.id||'') + '" value="' + esc(a.remark||'') +
+                   '" onchange="adminChangeRemark(this)" placeholder="备注" />';
+      opCell =
+        '<button class="small" onclick="openResetPwd(\'' + esc(a.id||'') + '\',\'' + esc(a.username||'') + '\')">重置密码</button> ' +
+        '<button class="small danger" ' + (isSelf ? 'disabled ' : '') +
+          'onclick="adminDeleteAccount(\'' + esc(a.id||'') + '\',\'' + esc(a.username||'') + '\')">删除</button>';
+    } else {
+      // 员工: 只读查看名单, 无操作
+      roleCell = '<span style="color:var(--text-dim);">' + (roleText[a.role] || a.role || '-') + '</span>';
+      remarkCell = '<span style="color:var(--text-dim);">' + esc(a.remark || (isSelf ? '(我)' : '(无)' )) + '</span>';
+      opCell = '<span style="color:var(--text-dim);">-</span>';
+    }
+    parts.push('<tr' + (isSelf ? ' class="row-me"' : '') + '>' +
+      '<td>' + esc(a.username||"") + (isSelf ? ' <span style="color:var(--accent);">(我)</span>' : '') + '</td>' +
+      '<td>' + roleCell + '</td>' +
+      '<td>' + remarkCell + '</td>' +
+      '<td>' + opCell + '</td>' +
+      '</tr>');
+  }
+  body.innerHTML = parts.join("");
+}
+function adminChangeRole(sel) {
+  var id = sel.getAttribute("data-id");
+  var v = sel.value;
+  http("POST", "/api/admin/account", {id:id, role:v}).then(function(){
+    toast("权限已更新", "success");
+    loadAccounts();
+  }).catch(function(e){ toast(e.message, "error"); loadAccounts(); });
+}
+function adminChangeRemark(inp) {
+  var id = inp.getAttribute("data-id");
+  var v = inp.value;
+  http("POST", "/api/admin/account", {id:id, remark:v}).then(function(){
+    toast("备注已更新", "success");
+  }).catch(function(e){ toast(e.message, "error"); loadAccounts(); });
+}
+function openResetPwd(id, username) {
+  g_resetUserId = id;
+  $("rp-user").value = username;
+  $("rp-new").value = "";
+  openModal("modal-reset-pwd");
+}
+function submitResetPwd() {
+  var np = $("rp-new").value;
+  if (!g_resetUserId || np.length < 4) { toast("新密码至少4位", "error"); return; }
+  http("POST", "/api/admin/reset_password", {id:g_resetUserId, new_password:np}).then(function(){
+    toast("密码已重置", "success");
+    closeModal("modal-reset-pwd");
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+function adminDeleteAccount(id, name) {
+  if (!confirm("确定删除账户 " + name + " ?")) return;
+  http("POST", "/api/admin/delete_account", {id:id}).then(function(){
+    toast("已删除", "success");
+    // 若删除的是自己, 服务端应该踢, 这里保险:
+    if (g_account && g_account.id === id) {
+      showAnonymous();
+    } else {
+      loadAccounts();
+    }
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+
+/* ================= POLLING / BOOT ================= */
+function refreshQueueFromServer() {
+  http("GET", "/api/queue").then(function(r){
+    var newItems = (r && r.items) ? r.items : [];
+    g_queue = newItems;
+    renderQueueTable();
+    refreshStats();
+  }).catch(function(e){ /* silent */ });
+}
+
+function checkStatusLoop() {
+  http("GET", "/api/status").then(function(r){
+    if (r.error && r.error.length) {
+      renderAuthError(r.error);
+      g_conn_error_shown = true;
+    } else {
+      if (g_conn_error_shown) renderAuthError("");
+      g_conn_error_shown = false;
+    }
+    // 已登录时同步账号信息（角色/备注可能被管理员改动）
+    if (g_account && r.account) {
+      g_account = r.account;
+      renderTopBar();
+      renderLeftPanel();
+      renderQueueTable();
+    }
+  }).catch(function(){});
+}
+
+function boot() {
+  $("login-form").addEventListener("submit", doLogin);
+  showAnonymous();   // 未登录直接进入主界面(访客只读)
+  wsConnect();       // 纯静态页：直接建立 WebSocket
+  checkStatusLoop();
+  setInterval(checkStatusLoop, 3000);
+  // 服务端已有实时推送，轮询仅作兜底，降低频率
+  setInterval(refreshQueueFromServer, 15000);
+}
+document.addEventListener("DOMContentLoaded", boot);
+</script>
+</body>
+</html>

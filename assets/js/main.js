@@ -2,7 +2,7 @@
    safdx 的个人网站 — 交互脚本
    1) 页脚年份   2) 主题切换（单按钮，cookie 记录，未记录则跟随系统）
    3) 下载平台切换   4) 帮助气泡（仅移动版）
-   5) 下载前的风险提示   6) 工具页：读 tools.json 渲染卡片
+   5) 工具页：读 tools.json 渲染卡片
    ============================================================ */
 
 (function () {
@@ -223,29 +223,6 @@
     });
 
     return close;
-  }
-
-  /* ---------- 下载前的风险提示：点「下载」先弹提示，确认后才真正下载 ---------- */
-  var modal = document.getElementById('riskModal');
-  var dlLinks = document.querySelectorAll('.js-download');
-
-  if (modal && dlLinks.length) {
-    var confirmLink = document.getElementById('riskConfirm');
-    var closeRisk = setupModal(modal);
-
-    Array.prototype.forEach.call(dlLinks, function (link) {
-      link.addEventListener('click', function (e) {
-        e.preventDefault();
-        confirmLink.setAttribute('href', link.getAttribute('href'));
-        modal.hidden = false;
-        confirmLink.focus();
-      });
-    });
-
-    /* 「继续下载」是带 download 属性的链接，原生点击即可触发下载，这里只负责收尾 */
-    confirmLink.addEventListener('click', function () {
-      window.setTimeout(closeRisk, 0);
-    });
   }
 
   /* ---------- 工具页：读取 tools.json 渲染卡片，每行两个，挤不下就每行一个 ---------- */
