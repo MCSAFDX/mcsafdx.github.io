@@ -251,6 +251,10 @@
   tr.row-me td { background: rgba(88,166,255,0.10); }
   tr.row-me td:first-child { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
   tr.row-me:hover td { background: rgba(88,166,255,0.16); }
+  /* 员工名单里的待审账号申请 */
+  tr.row-apply td { background: rgba(210,153,34,0.08); }
+  tr.row-apply td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+  tr.row-apply:hover td { background: rgba(210,153,34,0.14); }
   .checkbox-wrap {
     display: flex; align-items: center; gap: 8px;
   }
@@ -267,7 +271,7 @@
 <div id="main-view">
   <div class="top-bar">
     <div class="top-left">
-      <a class="site-back" href="index.html">← 返回首页</a>
+      <a class="site-back" href="/">← 返回首页</a>
       <div class="app-title">📋 排队系统</div>
     </div>
     <div class="user-area">
@@ -282,6 +286,7 @@
                 stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
         </svg>
       </button>
+      <button id="apply-btn" onclick="openApply()">申请账号</button>
       <button id="login-btn" class="primary" onclick="openLogin()">登 录</button>
       <div id="role-badge" class="role-badge" style="display:none;" onclick="toggleDropdown()">
         <span id="role-icon">👤</span>
@@ -291,6 +296,7 @@
       <div id="dropdown-menu" class="dropdown">
         <div class="dropdown-item" onclick="openChangePwd()">修改密码</div>
         <div id="mi-remark" class="dropdown-item" onclick="openMyRemark()">设置我的备注</div>
+        <div class="dropdown-item" onclick="openDeleteSelf()" style="color: var(--danger);">注销账号</div>
         <div class="dropdown-item" onclick="doLogout()" style="color: var(--danger);">退出登录</div>
       </div>
     </div>
@@ -418,6 +424,59 @@
   </div>
 </div>
 
+<div class="modal-mask" id="modal-apply">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <span>申请添加账号</span>
+      <button class="close-x" onclick="closeModal('modal-apply')">✕</button>
+    </div>
+    <form id="apply-form">
+      <div class="modal-body">
+        <div class="form-group">
+          <label>账号 *</label>
+          <input type="text" id="ap-username" autocomplete="username" placeholder="登录用的账号" />
+        </div>
+        <div class="form-group">
+          <label>密码 *</label>
+          <input type="password" id="ap-password" autocomplete="new-password" placeholder="至少 4 位" />
+        </div>
+        <div class="form-group">
+          <label>备注</label>
+          <input type="text" id="ap-remark" placeholder="部门 / 工位等(可选)" />
+        </div>
+        <div class="form-group">
+          <label>申请理由 *</label>
+          <textarea id="ap-reason" placeholder="说明你是谁、为什么需要账号，方便管理员审核"></textarea>
+        </div>
+        <div style="color:var(--text-dim);font-size:12px;">提交后需要管理员在服务端管理页审核通过，才能用这个账号登录。</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" onclick="closeModal('modal-apply')">取消</button>
+        <button type="submit" class="primary">提交申请</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-mask" id="modal-delete-self">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <span>注销账号</span>
+      <button class="close-x" onclick="closeModal('modal-delete-self')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>注销后账号会被删除且无法恢复。请输入当前密码确认：</label>
+        <input type="password" id="ds-password" autocomplete="current-password" placeholder="当前密码" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('modal-delete-self')">取消</button>
+      <button class="primary danger" onclick="submitDeleteSelf()">确认注销</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-mask" id="modal-edit-queue">
   <div class="modal">
     <div class="modal-header">
@@ -534,6 +593,7 @@
 var g_queue = [];
 var g_account = null;
 var g_accounts = [];
+var g_applies = [];
 var g_filter = "all";
 var g_last_fingerprint = "";
 var g_editingId = null;
@@ -649,10 +709,12 @@ function wsConnect() {
     var hadLogin = !!g_account;
     g_account = null;
     g_token = "";
+    g_applies = [];
     if (hadLogin) { g_queue = []; g_last_fingerprint = ""; }
     renderTopBar();
     renderLeftPanel();
     renderQueueTable();
+    renderAccounts();
     refreshStats();
     // 隧道/反向代理会拦截明文 ws，或地址里写死了协议，这里自动换另一种协议再试一次
     var alt = (scheme === "wss") ? "ws" : "wss";
@@ -693,6 +755,10 @@ function zhError(msg) {
     "Invalid role": "角色无效",
     "Name and requirement are required": "名称和办理需求不能为空",
     "Old password incorrect": "原密码不正确",
+    "Password incorrect": "密码不正确",
+    "Application already pending": "该账号已提交过申请，请等待管理员处理",
+    "Too many pending applications": "待处理申请过多，请稍后再试",
+    "Application not found": "申请不存在或已被处理",
     "Unknown message type": "服务端不支持该操作"
   };
   return map[msg] || msg || "请求失败";
@@ -759,6 +825,11 @@ function handlePush(msg) {
     renderQueueTable();
     refreshStats();
     toast("权限已更新为：" + roleLabel(msg.role), "info");
+    return;
+  }
+  if (t === "applies_changed") {
+    // 有新申请或申请被处理：管理员刷新员工名单
+    if (g_account && g_account.role === "admin") loadAccounts();
     return;
   }
   if (t === "server_shutdown") {
@@ -843,10 +914,31 @@ function http(method, url, body) {
       return { ok: true };
     });
   }
+  if (url === "/api/account/apply") {
+    return rpc({
+      type: "apply_account",
+      username: body.username,
+      password: body.password,
+      remark: body.remark || "",
+      reason: body.reason || ""
+    }).then(function () { return { ok: true }; });
+  }
+  if (url === "/api/account/delete_self") {
+    return rpc({ type: "delete_my_account", password: body.password })
+      .then(function () { return { ok: true }; });
+  }
   if (url === "/api/admin/accounts") {
     return rpc({ type: "get_accounts" }).then(function (r) {
-      return { accounts: r.accounts || [], online: r.online || {} };
+      return { accounts: r.accounts || [], online: r.online || {}, applies: r.applies || [] };
     });
+  }
+  if (url === "/api/admin/applies/approve") {
+    return rpc({ type: "admin_approve_apply", id: body.id })
+      .then(function (r) { return { ok: true, account: r.account }; });
+  }
+  if (url === "/api/admin/applies/reject") {
+    return rpc({ type: "admin_reject_apply", id: body.id })
+      .then(function () { return { ok: true }; });
   }
   if (url === "/api/admin/account") {
     var m = { type: "admin_update_account", id: body.id };
@@ -909,6 +1001,31 @@ function openLogin() {
   setTimeout(function(){ try { $("login-username").focus(); } catch (e) {} }, 50);
 }
 
+function openApply() {
+  $("ap-username").value = localStorage.getItem("queue_username") || "";
+  $("ap-password").value = "";
+  $("ap-remark").value = "";
+  $("ap-reason").value = "";
+  openModal("modal-apply");
+  setTimeout(function(){ try { $("ap-username").focus(); } catch (e) {} }, 50);
+}
+
+function submitApply(e) {
+  if (e) e.preventDefault();
+  var u = $("ap-username").value.trim();
+  var p = $("ap-password").value;
+  var rk = $("ap-remark").value.trim();
+  var rs = $("ap-reason").value.trim();
+  if (!u || !p) { toast("账号和密码都要填", "error"); return; }
+  if (p.length < 4) { toast("密码至少 4 位", "error"); return; }
+  if (!rs) { toast("请填写申请理由", "error"); return; }
+  http("POST", "/api/account/apply", {username:u, password:p, remark:rk, reason:rs})
+    .then(function(){
+      closeModal("modal-apply");
+      toast("申请已提交，等待管理员审核", "success");
+    }).catch(function(err){ toast(err.message, "error"); });
+}
+
 function doLogin(e) {
   if (e) e.preventDefault();
   var u = $("login-username").value.trim();
@@ -939,6 +1056,7 @@ function showAnonymous() {
   g_account = null;
   g_token = "";
   g_last_fingerprint = "";
+  g_applies = [];
   if (hadLogin) g_queue = [];
   renderTopBar();
   renderLeftPanel();
@@ -950,9 +1068,11 @@ function showAnonymous() {
 
 function renderTopBar() {
   var loginBtn = $("login-btn");
+  var applyBtn = $("apply-btn");
   var badge = $("role-badge");
   if (!g_account) {
     loginBtn.style.display = "";
+    applyBtn.style.display = "";
     badge.style.display = "none";
     $("role-badge").classList.remove("role-admin", "role-employee");
     $("dropdown-menu").classList.remove("open");
@@ -960,6 +1080,7 @@ function renderTopBar() {
     return;
   }
   loginBtn.style.display = "none";
+  applyBtn.style.display = "none";
   badge.style.display = "";
   $("mi-remark").style.display = "";
   $("role-username").textContent = g_account.username || "-";
@@ -1216,18 +1337,42 @@ function doLogout() {
   });
 }
 
+function openDeleteSelf() {
+  $("dropdown-menu").classList.remove("open");
+  $("ds-password").value = "";
+  openModal("modal-delete-self");
+  setTimeout(function(){ try { $("ds-password").focus(); } catch (e) {} }, 50);
+}
+function submitDeleteSelf() {
+  var p = $("ds-password").value;
+  if (!p) { toast("请输入当前密码", "error"); return; }
+  if (!confirm("确定注销当前账号？删除后无法恢复。")) return;
+  http("POST", "/api/account/delete_self", {password:p}).then(function(){
+    closeModal("modal-delete-self");
+    showAnonymous();
+    loadAccounts();
+    toast("账号已注销", "info");
+  }).catch(function(e){ toast(e.message, "error"); });
+}
+
 /* ----- Admin: Accounts ----- */
 function loadAccounts() {
   http("GET", "/api/admin/accounts").then(function(r){
     g_accounts = (r && r.accounts) ? r.accounts : [];
+    g_applies = (r && r.applies) ? r.applies : [];
     renderAccounts();
   }).catch(function(e){ toast(e.message, "error"); });
 }
 function renderAccounts() {
   var body = $("accounts-body");
-  if (!g_accounts.length) { body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-dim);">无数据</td></tr>'; return; }
   var meId = g_account ? g_account.id : "";
   var isAdmin = g_account ? g_account.role === "admin" : false;
+  // 只有管理员能拿到待审申请
+  var applies = isAdmin ? (g_applies || []) : [];
+  if (!g_accounts.length && !applies.length) {
+    body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-dim);">无数据</td></tr>';
+    return;
+  }
   var roleText = {employee:'员工', admin:'管理员'};
   // 排序: 登录账号固定第一条, 其余按权限(管理员优先)再按用户名
   var roleRank = {admin: 0, employee: 1};
@@ -1271,7 +1416,45 @@ function renderAccounts() {
       '<td>' + opCell + '</td>' +
       '</tr>');
   }
+  // 待审申请: 排在个人账号之后, 其他正式账号之前
+  var applyRows = [];
+  for (var k = 0; k < applies.length; k++) {
+    var ap = applies[k];
+    var apRemark = esc(ap.remark || "(无)");
+    if (ap.reason) {
+      apRemark += '<div style="color:var(--text-dim);font-size:12px;margin-top:2px;">理由：' + esc(ap.reason) + '</div>';
+    }
+    applyRows.push('<tr class="row-apply">' +
+      '<td>' + esc(ap.username || "") + '</td>' +
+      '<td><span class="micro-badge badge-waiting">待审核</span></td>' +
+      '<td>' + apRemark + '</td>' +
+      '<td>' +
+        '<button class="small primary" onclick="approveApply(\'' + esc(ap.id||'') + '\')">通过申请</button> ' +
+        '<button class="small danger" onclick="rejectApply(\'' + esc(ap.id||'') + '\',\'' + esc(ap.username||'') + '\')">拒绝</button>' +
+      '</td>' +
+      '</tr>');
+  }
+  var insertAt = 0;
+  for (var m = 0; m < list.length; m++) {
+    if (meId && list[m].id === meId) { insertAt = m + 1; break; }
+  }
+  if (applyRows.length) {
+    parts.splice.apply(parts, [insertAt, 0].concat(applyRows));
+  }
   body.innerHTML = parts.join("");
+}
+function approveApply(id) {
+  http("POST", "/api/admin/applies/approve", {id:id}).then(function(){
+    toast("已通过申请，账号已创建", "success");
+    loadAccounts();
+  }).catch(function(e){ toast(e.message, "error"); loadAccounts(); });
+}
+function rejectApply(id, name) {
+  if (!confirm("确定拒绝 " + name + " 的账号申请？")) return;
+  http("POST", "/api/admin/applies/reject", {id:id}).then(function(){
+    toast("已拒绝该申请", "info");
+    loadAccounts();
+  }).catch(function(e){ toast(e.message, "error"); loadAccounts(); });
 }
 function adminChangeRole(sel) {
   var id = sel.getAttribute("data-id");
@@ -1346,6 +1529,7 @@ function checkStatusLoop() {
 
 function boot() {
   $("login-form").addEventListener("submit", doLogin);
+  $("apply-form").addEventListener("submit", submitApply);
   showAnonymous();   // 未登录直接进入主界面(访客只读)
   wsConnect();       // 纯静态页：直接建立 WebSocket
   checkStatusLoop();
