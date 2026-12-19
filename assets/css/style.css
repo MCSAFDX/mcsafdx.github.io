@@ -344,6 +344,13 @@ html[data-site-theme="light"] .theme-btn .icon-moon { display: block; }
 
 .btn-sm { padding: 8px 16px; font-size: 14px; }
 
+/* 首页主按钮：排队系统入口，比旁边的大一号 */
+.btn-cta {
+  padding: 12px 26px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+
 .btn svg { flex: none; }
 
 /* ============================ 卡片 ============================ */
