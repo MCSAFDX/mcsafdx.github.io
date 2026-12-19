@@ -415,6 +415,10 @@
           <label>密码</label>
           <input type="password" id="login-password" autocomplete="current-password" placeholder="请输入密码" />
         </div>
+        <label class="checkbox-wrap" style="margin-top:2px;">
+          <input type="checkbox" id="login-remember" />
+          <span>自动登录（账号密码存在本机 cookie 里，30 天有效）</span>
+        </label>
       </div>
       <div class="modal-footer">
         <button type="button" onclick="closeModal('modal-login')">取消</button>
@@ -641,6 +645,70 @@ function serverHost() {
   return (q || DEFAULT_SERVER).trim();
 }
 
+/* ---------- 自动登录：把账号密码存进 cookie，下次打开自动登 ---------- */
+var AUTO_COOKIE = "queue_auto";
+var AUTO_DAYS = 30;
+var g_auto_tried = false;   // 这条连接上试过自动登录没有
+
+function cookieGet(name) {
+  var m = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  return m ? m[1] : "";
+}
+function cookieSet(name, value, days) {
+  var d = new Date();
+  d.setTime(d.getTime() + days * 86400000);
+  document.cookie = name + "=" + value + "; expires=" + d.toUTCString() +
+    "; path=/; SameSite=Lax";
+}
+function cookieDel(name) {
+  document.cookie = name + "=; path=/; max-age=0";
+}
+/* 只做 base64 转码，免得密码明文躺在 cookie 里；这不是加密 */
+function encodeLogin(u, p) {
+  return encodeURIComponent(btoa(unescape(encodeURIComponent(u + "\n" + p))));
+}
+function decodeLogin(v) {
+  var txt = decodeURIComponent(escape(atob(decodeURIComponent(v))));
+  var i = txt.indexOf("\n");
+  return { username: txt.slice(0, i), password: txt.slice(i + 1) };
+}
+function hasAutoLogin() { return !!cookieGet(AUTO_COOKIE); }
+function saveAutoLogin(u, p) { cookieSet(AUTO_COOKIE, encodeLogin(u, p), AUTO_DAYS); }
+function clearAutoLogin() { cookieDel(AUTO_COOKIE); }
+
+function tryAutoLogin() {
+  if (g_auto_tried || g_account) return;
+  var raw = cookieGet(AUTO_COOKIE);
+  if (!raw) return;
+
+  var cred;
+  try { cred = decodeLogin(raw); } catch (e) { clearAutoLogin(); return; }
+  if (!cred.username || !cred.password) { clearAutoLogin(); return; }
+
+  g_auto_tried = true;
+  rpc({ type: "login", username: cred.username, password: cred.password })
+    .then(function (r) {
+      g_token = r.session_token || "";
+      g_account = r.account || null;
+      g_queue = r.queue || [];
+      g_last_fingerprint = "";
+      localStorage.setItem("queue_username", cred.username);
+      toast("已自动登录：" + (g_account ? g_account.username : cred.username), "success");
+      renderTopBar();
+      renderLeftPanel();
+      renderQueueTable();
+      refreshStats();
+      refreshQueueFromServer();
+      loadAccounts();
+    })
+    .catch(function (err) {
+      /* 密码改过 / 账号被删 / 服务器拒绝：把 cookie 清掉，免得每次进来都失败 */
+      clearAutoLogin();
+      g_auto_tried = false;
+      toast("自动登录失败：" + err.message, "error");
+    });
+}
+
 /* 把地址里的协议拆出来，http/https 也能认（兼容误写成 http 的情况） */
 function splitScheme(host) {
   var m = /^(wss?|https?):\/\//i.exec(host);
@@ -686,9 +754,11 @@ function wsConnect() {
     g_ws_error = "";
     g_ws_scheme = scheme;
     g_alt_tried = false;
+    g_auto_tried = false;
     renderAuthError("");
     refreshQueueFromServer();
     loadAccounts();
+    tryAutoLogin();   /* 有存档就自动登录，没有就保持访客 */
   };
   sock.onmessage = function (ev) {
     var msg;
@@ -997,6 +1067,7 @@ function openLogin() {
   var remembered = localStorage.getItem("queue_username") || "";
   if (remembered) $("login-username").value = remembered;
   $("login-password").value = "";
+  $("login-remember").checked = hasAutoLogin();
   openModal("modal-login");
   setTimeout(function(){ try { $("login-username").focus(); } catch (e) {} }, 50);
 }
@@ -1031,8 +1102,11 @@ function doLogin(e) {
   var u = $("login-username").value.trim();
   var p = $("login-password").value;
   if (!u || !p) { toast("请输入账号和密码", "error"); return; }
+  var remember = $("login-remember").checked;
   http("POST", "/api/login", {username:u, password:p}).then(function(r){
     localStorage.setItem("queue_username", u);
+    /* 勾了就存 cookie，没勾就把之前的存档删掉 */
+    if (remember) saveAutoLogin(u, p); else clearAutoLogin();
     g_account = r.account || null;
     g_queue = (r.queue && r.queue.items) ? r.queue.items : (r.queue || []);
     g_last_fingerprint = "";
@@ -1329,6 +1403,7 @@ function submitMyRemark() {
 }
 function doLogout() {
   if (!confirm("确定退出登录?")) return;
+  clearAutoLogin();   /* 主动退出就不再自动登录 */
   http("POST", "/api/logout", {}).then(function(){
     showAnonymous();
     toast("已退出", "info");
@@ -1349,6 +1424,7 @@ function submitDeleteSelf() {
   if (!confirm("确定注销当前账号？删除后无法恢复。")) return;
   http("POST", "/api/account/delete_self", {password:p}).then(function(){
     closeModal("modal-delete-self");
+    clearAutoLogin();   /* 账号都没了，存档一起清掉 */
     showAnonymous();
     loadAccounts();
     toast("账号已注销", "info");
